@@ -1,0 +1,2 @@
+import { Checklist } from '@/components/checklist';
+export default async function Page({params,searchParams}:{params:Promise<{id:string;department:string}>;searchParams:Promise<{unit?:string}>}){const {id,department}=await params;const {unit}=await searchParams;return <Checklist key={id+':'+department+':'+unit} projectId={id} departmentId={department} initialUnit={Math.max(0,Math.floor(Number(unit)||0))}/>;}
