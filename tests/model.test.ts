@@ -11,3 +11,32 @@ test('all-N/A project cannot be approved',()=>{let d=initialData();const p=makeP
 test('v2 backups round trip and invalid structures are rejected',()=>{const d=initialData();assert.deepEqual(JSON.parse(JSON.stringify(importData(JSON.parse(JSON.stringify(d))))),JSON.parse(JSON.stringify(d)));assert.throws(()=>importData({projects:[],audit:[]}));assert.throws(()=>importData({...d,projects:[{...d.projects[0],qty:0}]}))});
 test('legacy V1.1 backup migrates actual task keys and does not import employee tracking',()=>{const p=makeProject({id:'01',name:'Legacy',qty:1,start:'',due:'',type:'Customer order',remarks:''});const d=importData({projects:[{...p,tasks:{'0-6-0':{status:'Completed'},'0-6-1':{status:'Not recorded'}},departmentComments:{'0-6':'Old comment'}}],teams:DEPARTMENTS,employees:[{name:'employee'}],audit:[]});assert.equal(getTask(d.projects[0],0,'painting',0).status,'Completed');assert.equal(getTask(d.projects[0],0,'painting',1).status,'Not started');assert.equal(d.projects[0].departmentComments['0:painting'],'Old comment');assert.ok(!('employees' in d))});
 test('deadlines use date-only arithmetic',()=>{assert.equal(deadline('2026-12-24','2026-12-19').days,5);assert.equal(deadline('2026-12-19','2026-12-19').label,'Due today');assert.equal(deadline('2026-12-18','2026-12-19').days,-1);assert.equal(deadline('','2026-12-19').days,null)});
+import {SAMPLE_MESSAGE,parseMessage,receiptProgress,updateReceived,receiveAll,type Requisition} from '../lib/materials';
+test('WhatsApp requisition retains exact machine categories, counts and dimensions',()=>{
+ const parsed=parseMessage(SAMPLE_MESSAGE);
+ assert.equal(parsed.recipient,'Furqan Bhai Office');
+ assert.deepEqual(parsed.groups.map(g=>g.items.length),[2,1,3]);
+ assert.equal(parsed.groups[0].items[0].qty,4);
+ assert.equal(parsed.groups[0].items[0].name,'6204 bearing');
+ const approx=parsed.groups[2].items[1];
+ assert.equal(approx.name,'SS (304) shaft dia 16mm'); assert.equal(approx.qty,6);assert.equal(approx.unit,'ft');assert.equal(approx.approx,true);
+ const simple=parseMessage('Ordered 6 lengths of 3×3 square tube for the Chest Press.');
+ assert.equal(simple.groups[0].name,'Chest Press');assert.equal(simple.groups[0].items[0].qty,6);
+ assert.equal(simple.groups[0].items[0].name,'3×3 square tube');
+});
+test('partial and full material receipt preserves timestamps and rejects invalid quantities',()=>{
+ const parsed=parseMessage(SAMPLE_MESSAGE),stamp={time,by:actor};
+ const r:Requisition={...parsed,id:'RM-TEST',original:SAMPLE_MESSAGE,requested:stamp};
+ const g=r.groups[0],i=g.items[0];
+ assert.equal(receiptProgress(r).status,'Requested');
+ assert.throws(()=>updateReceived(r,g.id,i.id,5,stamp));
+ const partial=updateReceived(r,g.id,i.id,2,stamp);
+ assert.equal(receiptProgress(partial).status,'Partially received');
+ assert.equal(partial.groups[0].items[0].events[0].time,time);
+ const complete=receiveAll(partial,stamp);
+ assert.deepEqual(receiptProgress(complete),{total:6,done:6,status:'Received'});
+ assert.equal(complete.groups[0].items[0].events.length,2);
+ const d={...initialData(),requisitions:[complete],inventory:[{id:'stk',name:'Bearing',qty:4,min:1,unit:'pcs',category:'Hardware',notes:'',updated:stamp}]};
+ assert.deepEqual(importData(JSON.parse(JSON.stringify(d))).requisitions,[complete]);
+ assert.throws(()=>importData({...d,inventory:[{...d.inventory[0],qty:-1}]}));
+});

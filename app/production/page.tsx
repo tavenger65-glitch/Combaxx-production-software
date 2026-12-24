@@ -1,2 +1,6 @@
+'use client';
+import { Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { Production } from '@/components/dashboard';
-export default async function Page({searchParams}:{searchParams:Promise<{filter?:string}>}){const {filter}=await searchParams;return <Production key={filter??'All'} initialFilter={filter??'All'}/>;}
+function Content(){const p=useSearchParams(),filter=p.get('filter')??'All';return <Production key={filter} initialFilter={filter}/>;}
+export default function Page(){return <Suspense fallback={<p>Loading production…</p>}><Content/></Suspense>}

@@ -1,4 +1,5 @@
-export const STATUSES = ['In production', 'Pending', 'On hold', 'Completed'] as const;
+import { normalizeExtras, type StockItem, type Requisition, type Role } from './materials';
+export const STATUSES = ['In production', 'Pending', 'Under trials', 'Under review', 'On hold', 'Completed'] as const;
 export const TYPES = ['Unclassified', 'Customer order', 'NPD', 'Repair'] as const;
 export type ProjectStatus = typeof STATUSES[number];
 export type ProjectType = typeof TYPES[number];
@@ -13,9 +14,9 @@ export type Project = {
   id: string; name: string; qty: number; start: string; due: string; status: ProjectStatus;
   type: ProjectType; reported: number | null; remarks: string; tasks: Record<string, Task>;
   departmentComments: Record<string, string>; notes: Note[];
-  requests: { name: string; qty: number; ready: number }[]; demo?: boolean; approval?: Stamp;
+  requests: { name: string; qty: number; ready: number }[]; demo?: boolean; historical?: boolean; image?: string; approval?: Stamp;
 };
-export type Data = { version: 2; projects: Project[]; departments: Department[]; audit: Audit[] };
+export type Data = { version: 2; projects: Project[]; departments: Department[]; audit: Audit[]; inventory: StockItem[]; requisitions: Requisition[]; roles: Record<string,Role> };
 export const PEOPLE = ['Taimur', 'Mr. Furqan', 'Mr. Basit', 'Zubair Macha', 'Omar Saeed', 'Talha', 'Mr. Salman', 'Mr. Mushtaq', 'Mr. Imran', 'Mr. Albert'];
 export const DEPARTMENTS: Department[] = [
   {id:'procurement',name:'Procurement',lead:'Unassigned',icon:'package',color:'blue',steps:['Raw materials','External laser cutting','Nuts and bolts','Receipt verification']},
@@ -51,13 +52,14 @@ export function makeProject(fields: Pick<Project,'id'|'name'|'qty'|'start'|'due'
   return {...fields,status:'Pending',reported:null,tasks:{},departmentComments:{},notes:[],requests:[]};
 }
 export function initialData(): Data {
-  const projects = SEED.map(([id,name,qty,start,status,reported,remarks])=>({...makeProject({id,name,qty,start,due:'',type:'Unclassified',remarks}),status,reported}));
+  const projects = SEED.map(([id,name,qty,start,status,reported,remarks])=>({...makeProject({id,name,qty,start,due:'',type:'Unclassified',remarks}),status,reported,historical:true}));
   const demo = {...makeProject({id:'DEMO-01',name:'Chest Press',qty:1,start:'2026-12-12',due:'2026-12-24',type:'Customer order',remarks:'Flat · Plate loaded. Illustrative checklist for testing.'}),status:'In production' as const,demo:true};
-  for(const d of DEPARTMENTS.slice(0,4)) d.steps.forEach((_,i)=>demo.tasks[keyOf(0,d.id,i)]={status:'Completed',revisions:[],updated:{by:'Demo data',time:'2026-12-18T09:00:00+05:00'}});
+  for(const d of DEPARTMENTS.slice(0,1)) d.steps.forEach((_,i)=>demo.tasks[keyOf(0,d.id,i)]={status:'Completed',revisions:[],updated:{by:'Demo data',time:'2026-12-18T09:00:00+05:00'}});
+  demo.tasks[keyOf(0,'machining',0)]={status:'Completed',revisions:[],updated:{by:'Demo data',time:'2026-12-18T10:00:00+05:00'}};
   demo.tasks[keyOf(0,'painting',0)]={status:'Completed',revisions:[],updated:{by:'Demo data',time:'2026-12-18T14:00:00+05:00'}};
   demo.tasks[keyOf(0,'painting',1)]={status:'Completed',revisions:[],updated:{by:'Demo data',time:'2026-12-18T14:30:00+05:00'}};
   demo.tasks[keyOf(0,'painting',2)]={status:'In progress',revisions:[]};
-  return {version:2,projects:[demo,...projects],departments:structuredClone(DEPARTMENTS),audit:[]};
+  return {version:2,projects:[demo,...projects],departments:structuredClone(DEPARTMENTS),audit:[],inventory:[],requisitions:[],roles:{}};
 }
 export function counts(tasks: Task[]) {
   const total=tasks.filter(t=>t.status!=='Not applicable').length;
@@ -137,7 +139,7 @@ export function importData(raw:unknown):Data {
   const projects:Project[]=raw.projects.map((p:unknown)=>{
     if(!obj(p)||!str(p.id)||!p.id||seen.has(p.id)||!str(p.name)||!p.name.trim()||!Number.isInteger(p.qty)||p.qty<1||p.qty>500||!STATUSES.includes(p.status)||!TYPES.includes(p.type??'Unclassified')||!isDate(p.start??'')||!isDate(p.due??'')||!obj(p.tasks)||!Array.isArray(p.notes)||!Array.isArray(p.requests))throw Error('Invalid project data.');
     seen.add(p.id);
-    const result:Project={...makeProject({id:p.id,name:p.name,qty:p.qty,start:p.start??'',due:p.due??'',type:p.type??'Unclassified',remarks:str(p.remarks)?p.remarks:''}),status:p.status,reported:typeof p.reported==='number'&&p.reported>=0&&p.reported<=100?p.reported:null,demo:p.demo===true?true:undefined};
+    const result:Project={...makeProject({id:p.id,name:p.name,qty:p.qty,start:p.start??'',due:p.due??'',type:p.type??'Unclassified',remarks:str(p.remarks)?p.remarks:''}),status:p.status,reported:typeof p.reported==='number'&&p.reported>=0&&p.reported<=100?p.reported:null,demo:p.demo===true?true:undefined,historical:typeof p.historical==='boolean'?p.historical:undefined,image:typeof p.image==='string'&&/^data:image\/(png|jpeg|webp);base64,/.test(p.image)&&p.image.length<2000000?p.image:undefined};
     const normalized:Record<string,Task>={};
     for(const [k,t] of Object.entries(p.tasks)){
       if(!obj(t)||!str(t.status))throw Error('Invalid task record.');
@@ -161,5 +163,7 @@ export function importData(raw:unknown):Data {
     return result;
   });
   const audit:Audit[]=raw.audit.map((a:unknown)=>{if(!obj(a)||!str(a.action)||!stamp(a))throw Error('Invalid audit history.');return {id:str(a.id)?a.id:id(),by:a.by,time:a.time,action:a.action,projectId:str(a.projectId)?a.projectId:undefined};});
-  return {version:2,projects,departments,audit};
+  return {version:2,projects,departments,audit,...normalizeExtras(raw)};
 }
+
+export function roleFor(data:Data,person:string):Role {return data.roles[person]??(["Taimur","Omar Saeed","Mr. Furqan","Mr. Basit"].includes(person)?"Admin":["Zubair Macha","Talha"].includes(person)?"Viewer":"Editor");}

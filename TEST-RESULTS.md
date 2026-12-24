@@ -1,19 +1,11 @@
-# Validation results — COMBAXX Next.js prototype
+# COMBAXX V2 beta — verification
 
-Tested on Node.js 24.24.0 / Next.js 16.5.3, 19 Dec 2026.
+24 December 2026. Node.js 24.24.0 / Next.js 16.5.3.
 
-- Production build: **PASS** (compiled, TypeScript checked, generated static routes and discovered dynamic routes).
-- Model tests: **9/9 PASS**.
-  - Original V1.1 seed preservation and distinct demo order
-  - Complete/uncheck, progress, timestamps, audit
-  - Required revision reason, resolution and history
-  - N/A reason, denominator adjustment and reopen
-  - Multi-unit approval and invalidation
-  - All-N/A approval rejection
-  - V2 backup round trip and rejection of invalid data
-  - Legacy V1.1 backup conversion and exclusion of employee tracking
-  - Date-only deadline arithmetic
-- Browser smoke test against the production build: **PASS**. Login, dashboard filter, project and department route navigation, completion/undo, revision creation, revision resolution and history, N/A, comments and persistence after refresh, dark mode, activity history and creation of a multi-unit project.
-- Checklist responsive smoke test: **PASS** at 160, 240, 320, 390, 768 and 1440 CSS pixels (document scroll-width check and visible checklist heading).
+- `npm test`: **11/11 passed**, including original production model, backup migration, raw-material message parsing, partial/full receipt history and negative-stock rejection.
+- `npm run build`: **passed** in standard Next.js deployment mode.
+- `npm run typecheck`: **passed**.
+- Production-server HTTP smoke checks: home, raw materials, inventory, project details, checklist, legacy project/department routes and optimized rack asset: **passed**.
+- Browser testing of the preceding demo on 23 December verified dashboard, revised order view, sample WhatsApp request, individual/full receipt and dark mode. The optional browser script was adjusted for the updated UI but was not rerun for this GitHub export.
 
-See the optional smoke test and model tests in `tests/`. These are prototype checks, not a full factory production/security acceptance test.
+These checks do not establish secure authentication, concurrent updates, or readiness for real factory data. All persisted data remains local to each browser.
